@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f7;--ink:#10243a;--card:#fff;--arc:#0b7fab}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1a2b;--ink:#e6f4fb;--card:#14283f;--arc:#5ad1f5}}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-weight:600}
+#log{flex:1;overflow:auto;padding:0 16px}
+#log p{background:var(--card);padding:10px 14px;border-radius:12px;white-space:pre-wrap}
+#log p.me{margin-left:40px;border:1px solid var(--arc)}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--arc);border-radius:20px;padding:6px 14px}
+#bar{display:flex;gap:8px;padding:12px}
+#q{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--arc);border-radius:20px;padding:8px 14px}
+</style>
+</head>
+<body>
+<header>Jarvis <button id="keyBtn">API key</button></header>
+<div id="log"><p>Pehle API key daalo, phir likh kar bhejo.</p></div>
+<div id="bar"><input id="q" placeholder="Yahan likho..." autocomplete="off" enterkeyhint="send"><button id="send">Bhejo</button></div>
+<script>
+const $=id=>document.getElementById(id), history=[];
+let key='';
+try{key=localStorage.getItem('gkey')||''}catch(e){}
+$('keyBtn').onclick=()=>{
+  const k=prompt('Gemini API key paste karo');
+  if(k){key=k.trim();try{localStorage.setItem('gkey',key)}catch(e){}}
+};
+function add(text,me){
+  const p=document.createElement('p');p.textContent=text;if(me)p.className='me';
+  $('log').append(p);p.scrollIntoView();
+}
+async function ask(q){
+  add(q,true);
+  history.push({role:'user',parts:[{text:q}]});
+  try{
+    const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({
+        systemInstruction:{parts:[{text:'You are Jarvis. Reply briefly, in Hinglish if the user uses it. No markdown.'}]},
+        contents:history.slice(-11)
+      })
+    });
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.error?.message||res.status);
+    const a=data.candidates[0].content.parts.map(p=>p.text||'').join('');
+    history.push({role:'model',parts:[{text:a}]});
+    add(a);
+  }catch(e){history.pop();add('Error: '+e.message)}
+}
+function send(){
+  const t=$('q').value.trim();
+  if(!t||$('send').disabled)return;
+  if(!key){add('Upar "API key" dabakar key daalo.');return}
+  $('q').value='';$('send').disabled=true;
+  ask(t).finally(()=>$('send').disabled=false);
+}
+$('send').onclick=send;
+$('q').onkeydown=e=>{if(e.key==='Enter')send()};
+</script>
+</body>
+</html>
